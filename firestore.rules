@@ -1,0 +1,201 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // Entity validation helpers (safe for create and update; no existing()/diff() inside)
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && isStr(data.email, 3, 256)
+        && isStr(data.displayName, 0, 120)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPreferences(data, userId) {
+      return data.keys().hasAll(['ownerId', 'batches', 'roleTypes', 'minLpa', 'excludeFees', 'includeStartups', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'batches', 'roleTypes', 'minLpa', 'excludeFees', 'includeStartups', 'updatedAt'])
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.batches is list
+        && data.batches.size() <= 6
+        && (data.batches.size() == 0 || (data.batches[0] is string && data.batches[0].size() <= 16))
+        && data.roleTypes is list
+        && data.roleTypes.size() <= 10
+        && (data.roleTypes.size() == 0 || (data.roleTypes[0] is string && data.roleTypes[0].size() <= 40))
+        && data.minLpa is number
+        && data.minLpa >= 0
+        && data.minLpa <= 100
+        && data.excludeFees is bool
+        && data.includeStartups is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFetchRun(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'dateKey', 'dateLabel', 'scopeLabel',
+          'massHirings', 'separateHirings', 'checkBeforeApplying', 'sources',
+          'massCount', 'separateCount', 'fetchedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'dateKey', 'dateLabel', 'scopeLabel',
+          'massHirings', 'separateHirings', 'checkBeforeApplying', 'sources',
+          'massCount', 'separateCount', 'fetchedAt'
+        ])
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isStr(data.dateKey, 10, 10)
+        && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && isStr(data.dateLabel, 1, 64)
+        && isStr(data.scopeLabel, 0, 200)
+        && data.massHirings is list
+        && data.massHirings.size() <= 10
+        && (data.massHirings.size() == 0 || data.massHirings[0] is map)
+        && data.separateHirings is list
+        && data.separateHirings.size() <= 10
+        && (data.separateHirings.size() == 0 || data.separateHirings[0] is map)
+        && data.checkBeforeApplying is list
+        && data.checkBeforeApplying.size() <= 3
+        && (data.checkBeforeApplying.size() == 0 || (data.checkBeforeApplying[0] is string && data.checkBeforeApplying[0].size() <= 400))
+        && data.sources is list
+        && data.sources.size() <= 30
+        && (data.sources.size() == 0 || data.sources[0] is map)
+        && data.massCount is number
+        && data.massCount >= 0
+        && data.massCount <= 10
+        && data.separateCount is number
+        && data.separateCount >= 0
+        && data.separateCount <= 10
+        && data.fetchedAt is timestamp;
+    }
+
+    function isValidTrackedJob(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'section', 'company', 'companyType', 'role', 'roleType',
+          'eligibleBatch', 'experience', 'packageLpa', 'location',
+          'statusAndDeadline', 'confidence', 'packageBasis', 'sourceDateKey',
+          'status', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'section', 'company', 'companyType', 'role', 'roleType',
+          'eligibleBatch', 'experience', 'packageLpa', 'location',
+          'statusAndDeadline', 'confidence', 'packageBasis', 'sourceDateKey',
+          'status', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.section in ['mass', 'separate']
+        && isStr(data.company, 1, 120)
+        && isStr(data.companyType, 0, 40)
+        && isStr(data.role, 1, 220)
+        && isStr(data.roleType, 0, 120)
+        && isStr(data.eligibleBatch, 0, 80)
+        && isStr(data.experience, 0, 80)
+        && isStr(data.packageLpa, 0, 160)
+        && isStr(data.location, 0, 120)
+        && isStr(data.statusAndDeadline, 0, 180)
+        && isStr(data.confidence, 0, 60)
+        && isStr(data.packageBasis, 0, 40)
+        && isStr(data.sourceDateKey, 10, 10)
+        && data.sourceDateKey.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.status in ['saved', 'applied', 'interviewing', 'skipped']
+        && isStr(data.notes, 0, 2000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 1. Private User Profile (PII isolated)
+    match /users/{userId}/private/profile {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow create: if isValidId(userId) && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 2. User Search Preferences
+    match /users/{userId}/settings/preferences {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow create: if isValidId(userId) && isOwner(userId)
+        && isValidUserPreferences(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isOwner(userId)
+        && isValidUserPreferences(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['batches', 'roleTypes', 'minLpa', 'excludeFees', 'includeStartups', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 3. Daily Fetch Runs (immutable snapshots)
+    match /users/{userId}/fetchRuns/{runId} {
+      allow get: if isValidId(userId) && isValidId(runId) && isOwner(userId);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(userId) && isValidId(runId) && isOwner(userId)
+        && isValidFetchRun(incoming(), userId)
+        && incoming().fetchedAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isValidId(runId) && isOwner(userId);
+    }
+
+    // 4. Tracked / Saved / Applied Jobs
+    match /users/{userId}/trackedJobs/{jobId} {
+      allow get: if isValidId(userId) && isValidId(jobId) && isOwner(userId);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(userId) && isValidId(jobId) && isOwner(userId)
+        && isValidTrackedJob(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidId(jobId) && isOwner(userId)
+        && isValidTrackedJob(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt'])
+        );
+      allow delete: if isValidId(userId) && isValidId(jobId) && isOwner(userId);
+    }
+  }
+}

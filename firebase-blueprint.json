@@ -1,0 +1,126 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile isolated under users/{userId}/private/profile.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 256 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Daily job search scope and filtering rules configured by the user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "batches": { "type": "array", "description": "Bounded list of target graduation years (max 6)." },
+        "roleTypes": { "type": "array", "description": "Bounded list of target engineering role categories (max 10)." },
+        "minLpa": { "type": "number", "description": "Minimum LPA threshold for Section 2 separate hirings." },
+        "excludeFees": { "type": "boolean", "description": "Skip listings with fees, deposits, or WhatsApp/Telegram-only contact." },
+        "includeStartups": { "type": "boolean", "description": "Include AI and tech startups in Section 2." },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "batches", "roleTypes", "minLpa", "excludeFees", "includeStartups", "updatedAt"]
+    },
+    "FetchRun": {
+      "title": "FetchRun",
+      "description": "A single daily grounded job search snapshot containing mass hirings, separate 8-12+ LPA hirings, check notes, and source citations.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateKey": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "dateLabel": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "scopeLabel": { "type": "string", "maxLength": 200 },
+        "massHirings": { "type": "array", "description": "Section 1 mass hiring entries (max 10)." },
+        "separateHirings": { "type": "array", "description": "Section 2 separate 8-12+ LPA entries (max 10)." },
+        "checkBeforeApplying": { "type": "array", "description": "Up to 3 short verification notes." },
+        "sources": { "type": "array", "description": "Grounded source citations returned by search (max 30)." },
+        "massCount": { "type": "number" },
+        "separateCount": { "type": "number" },
+        "fetchedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "dateKey",
+        "dateLabel",
+        "scopeLabel",
+        "massHirings",
+        "separateHirings",
+        "checkBeforeApplying",
+        "sources",
+        "massCount",
+        "separateCount",
+        "fetchedAt"
+      ]
+    },
+    "TrackedJob": {
+      "title": "TrackedJob",
+      "description": "A bookmarked or applied job opening saved by the user with status and personal notes.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "section": { "type": "string", "enum": ["mass", "separate"] },
+        "company": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "companyType": { "type": "string", "maxLength": 40 },
+        "role": { "type": "string", "minLength": 1, "maxLength": 220 },
+        "roleType": { "type": "string", "maxLength": 120 },
+        "eligibleBatch": { "type": "string", "maxLength": 80 },
+        "experience": { "type": "string", "maxLength": 80 },
+        "packageLpa": { "type": "string", "maxLength": 160 },
+        "location": { "type": "string", "maxLength": 120 },
+        "statusAndDeadline": { "type": "string", "maxLength": 180 },
+        "confidence": { "type": "string", "maxLength": 60 },
+        "packageBasis": { "type": "string", "maxLength": 40 },
+        "sourceDateKey": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "status": { "type": "string", "enum": ["saved", "applied", "interviewing", "skipped"] },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "section",
+        "company",
+        "companyType",
+        "role",
+        "roleType",
+        "eligibleBatch",
+        "experience",
+        "packageLpa",
+        "location",
+        "statusAndDeadline",
+        "confidence",
+        "packageBasis",
+        "sourceDateKey",
+        "status",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/profile": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only private profile document storing email and display name."
+    },
+    "/users/{userId}/settings/preferences": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Owner-only job search scope preferences."
+    },
+    "/users/{userId}/fetchRuns/{runId}": {
+      "schema": { "$ref": "#/entities/FetchRun" },
+      "description": "Owner-only daily job fetch snapshots."
+    },
+    "/users/{userId}/trackedJobs/{jobId}": {
+      "schema": { "$ref": "#/entities/TrackedJob" },
+      "description": "Owner-only saved and applied job openings."
+    }
+  }
+}
